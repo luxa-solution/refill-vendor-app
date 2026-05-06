@@ -1,92 +1,70 @@
-import { GasOffer, Vendor, VendorAddress, VendorStats } from '../types/vendor.types';
+import { GasOffer, Vendor, VendorAddress } from '../types/vendor.types';
 
 const API_BASE_URL = 'https://refil.onrender.com';
 
-// Helper to get auth token (replace with your actual auth method)
+// Helper to get auth token
 const getToken = (): string | null => {
-  // TODO: Replace with actual token from AsyncStorage
+  if (typeof localStorage !== 'undefined') {
+    return localStorage.getItem('userToken');
+  }
   return null;
+};
+
+// Reusable API request function
+const apiRequest = async <T>(
+  endpoint: string,
+  options?: { method?: string; body?: any }
+): Promise<T> => {
+  const token = getToken();
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    method: options?.method || 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token && { 'Authorization': `Bearer ${token}` }),
+    },
+    body: options?.body ? JSON.stringify(options.body) : undefined,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status}`);
+  }
+
+  const data = await response.json();
+  return data.vendor || data.data || data;
 };
 
 export const vendorService = {
   // Get single vendor profile
   getVendor: async (): Promise<Vendor> => {
-    const token = getToken();
-    const response = await fetch(`${API_BASE_URL}/api/vendor/get-single-vendor`, {
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token && { 'Authorization': `Bearer ${token}` }),
-      },
-    });
-    
-    if (!response.ok) throw new Error('Failed to fetch vendor');
-    const data = await response.json();
-    return data.vendor || data.data || data;
+    return apiRequest<Vendor>('/api/vendor/get-single-vendor');
   },
 
   // Update vendor availability
   updateAvailability: async (vendorAvailable: boolean): Promise<Vendor> => {
-    const token = getToken();
-    const response = await fetch(`${API_BASE_URL}/api/vendor/update-vendor-availability`, {
+    return apiRequest<Vendor>('/api/vendor/update-vendor-availability', {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token && { 'Authorization': `Bearer ${token}` }),
-      },
-      body: JSON.stringify({ vendorAvailable }),
+      body: { vendorAvailable },
     });
-    
-    if (!response.ok) throw new Error('Failed to update availability');
-    const data = await response.json();
-    return data.vendor || data.data || data;
   },
 
   // Edit vendor address
   editAddress: async (address: Partial<VendorAddress>): Promise<Vendor> => {
-    const token = getToken();
-    const response = await fetch(`${API_BASE_URL}/api/vendor/edit-address`, {
+    return apiRequest<Vendor>('/api/vendor/edit-address', {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token && { 'Authorization': `Bearer ${token}` }),
-      },
-      body: JSON.stringify(address),
+      body: address,
     });
-    
-    if (!response.ok) throw new Error('Failed to update address');
-    const data = await response.json();
-    return data.vendor || data.data || data;
   },
 
   // Update gas pricing
   updateGasPricing: async (gasOffer: GasOffer[]): Promise<Vendor> => {
-    const token = getToken();
-    const response = await fetch(`${API_BASE_URL}/api/vendor/update-gas-pricing`, {
+    return apiRequest<Vendor>('/api/vendor/update-gas-pricing', {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token && { 'Authorization': `Bearer ${token}` }),
-      },
-      body: JSON.stringify({ gasOffer }),
+      body: { gasOffer },
     });
-    
-    if (!response.ok) throw new Error('Failed to update gas pricing');
-    const data = await response.json();
-    return data.vendor || data.data || data;
   },
 
   // Get today's stats
-  getTodayStats: async (): Promise<VendorStats> => {
-    const token = getToken();
-    const response = await fetch(`${API_BASE_URL}/api/vendor/today`, {
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token && { 'Authorization': `Bearer ${token}` }),
-      },
-    });
-    
-    if (!response.ok) throw new Error('Failed to fetch stats');
-    const data = await response.json();
-    return data.stats || data.data || data;
+  getTodayStats: async (): Promise<any> => {
+    return apiRequest<any>('/api/vendor/today');
   },
 };
