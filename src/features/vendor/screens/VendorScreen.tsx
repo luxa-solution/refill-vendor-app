@@ -18,6 +18,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from "../../../theme/colors";
 import { vendorService } from "../services/vendorService";
+import { Card } from "../../../components/common/Card";
+import { SectionHeader } from "../../../components/common/SectionHeader";
+import { InfoRow } from "../../../components/common/InfoRow";
 
 export default function VendorScreen() {
   const [vendor, setVendor] = useState<any>(null);
@@ -172,15 +175,12 @@ export default function VendorScreen() {
       >
         <Text style={styles.title}>My Vendor</Text>
 
-        <TouchableOpacity
-          style={styles.card}
-          onPress={() => {
-            setEditName(vendor?.vendorName || '');
-            setEditAddress(vendor?.vendorAddress || {});
-            setEditVendorModal(true);
-          }}
-          activeOpacity={0.7}
-        >
+        {/* Vendor Info Card */}
+        <Card onPress={() => {
+          setEditName(vendor?.vendorName || '');
+          setEditAddress(vendor?.vendorAddress || {});
+          setEditVendorModal(true);
+        }}>
           <View style={styles.vendorRow}>
             <View style={styles.avatar} />
             <View style={styles.vendorInfo}>
@@ -195,9 +195,10 @@ export default function VendorScreen() {
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textGray} />
           </View>
-        </TouchableOpacity>
+        </Card>
 
-        <View style={styles.card}>
+        {/* Availability Card */}
+        <Card>
           <View style={styles.rowBetween}>
             <Text style={styles.sectionTitle}>Vendor Availability</Text>
             <Switch 
@@ -210,43 +211,20 @@ export default function VendorScreen() {
           <Text style={styles.subText}>
             Turn off if you're out of gas or unavailable to deliver.
           </Text>
-        </View>
+        </Card>
 
-        <TouchableOpacity
-          style={styles.card}
-          onPress={() => setEditGasModal(true)}
-          activeOpacity={0.7}
-        >
-          <View style={styles.rowBetween}>
-            <Text style={styles.sectionTitle}>Gas Pricing & Amount</Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.textGray} />
-          </View>
+        {/* Gas Pricing Card */}
+        <Card onPress={() => setEditGasModal(true)}>
+          <SectionHeader title="Gas Pricing & Amount" showChevron />
+          
+          <InfoRow label="LPG price (per kg)" value={`₦${lpgPrice || '1,500'}`} />
+          <InfoRow label="Order Limit" value={`${minOrder || '3'}kg - ${maxOrder || '20'}kg`} />
+          <InfoRow label="METHANE price (per kg)" value={`₦${methanePrice || '1,500'}`} />
+        </Card>
 
-          <View style={styles.infoRow}>
-            <Text style={styles.label}>LPG price (per kg)</Text>
-            <Text style={styles.value}>₦{lpgPrice || '1,500'}</Text>
-          </View>
-
-          <View style={styles.infoRow}>
-            <Text style={styles.label}>Order Limit</Text>
-            <Text style={styles.value}>{minOrder || '3'}kg - {maxOrder || '20'}kg</Text>
-          </View>
-
-          <View style={styles.infoRow}>
-            <Text style={styles.label}>METHANE price (per kg)</Text>
-            <Text style={styles.value}>₦{methanePrice || '1,500'}</Text>
-          </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.card}
-          onPress={() => setBusinessHoursModal(true)}
-          activeOpacity={0.7}
-        >
-          <View style={styles.rowBetween}>
-            <Text style={styles.sectionTitle}>Business hours</Text>
-            <Ionicons name="chevron-forward" size={20} color={colors.textGray} />
-          </View>
+        {/* Business Hours Card */}
+        <Card onPress={() => setBusinessHoursModal(true)}>
+          <SectionHeader title="Business hours" showChevron />
 
           {businessHours.map((item, index) => (
             <View key={index} style={styles.businessRow}>
@@ -254,8 +232,9 @@ export default function VendorScreen() {
               <Text style={styles.hoursText}>{item.open ? `${item.start} - ${item.end}` : "Closed"}</Text>
             </View>
           ))}
-        </TouchableOpacity>
+        </Card>
 
+        {/* Logout Button */}
         <TouchableOpacity style={styles.logoutBtn} activeOpacity={0.7}>
           <View style={styles.logoutRow}>
             <Text style={styles.logoutText}>Log Out</Text>
@@ -264,7 +243,7 @@ export default function VendorScreen() {
         </TouchableOpacity>
       </ScrollView>
 
-      {/* Edit Vendor Modal - Full Screen */}
+      {/* Edit Vendor Modal */}
       <Modal 
         visible={editVendorModal} 
         transparent={true}
@@ -335,7 +314,7 @@ export default function VendorScreen() {
         </View>
       </Modal>
 
-      {/* Edit Gas Modal - Full Screen */}
+      {/* Edit Gas Modal */}
       <Modal 
         visible={editGasModal} 
         transparent={true}
@@ -402,7 +381,7 @@ export default function VendorScreen() {
         </View>
       </Modal>
 
-      {/* Business Hours Modal - Full Screen */}
+      {/* Business Hours Modal */}
       <Modal 
         visible={businessHoursModal} 
         transparent={true}
@@ -492,12 +471,6 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     color: colors.textDark,
   },
-  card: {
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
-  },
   vendorRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -550,19 +523,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textGray,
     marginTop: 8,
-  },
-  infoRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 12,
-  },
-  label: {
-    color: colors.textGray,
-    fontSize: 14,
-  },
-  value: {
-    fontWeight: "600",
-    color: colors.textDark,
   },
   businessRow: {
     flexDirection: "row",
