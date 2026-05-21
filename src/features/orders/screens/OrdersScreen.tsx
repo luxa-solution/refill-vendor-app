@@ -1,62 +1,100 @@
-import React, { useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Switch,
-  TouchableOpacity,
-  ScrollView,
-} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from 'expo-router';
-import OrderCard from "../components/OrderCard";
-import EmptyState from "../components/EmptyState";
-import OrderTabs from "../components/OrderTabs";
-import { Order } from "../types/order.types";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNotifications } from "../../../features/notifications/hooks/useNotifications";
 import { colors } from "../../../theme/colors";
-import { SafeAreaView } from 'react-native-safe-area-context';
+import EmptyState from "../components/EmptyState";
+import OrderCard from "../components/OrderCard";
+import OrderTabs from "../components/OrderTabs";
+import { ordersService } from "../services/orders.service";
+import { Order } from "../types/order.types";
 
 const OrdersScreen = () => {
   const [available, setAvailable] = useState(true);
   const [activeTab, setActiveTab] = useState("New");
   const [showEarnings, setShowEarnings] = useState(false);
-  const [orders, setOrders] = useState<Order[]>([]); 
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const { unreadCount } = useNotifications();
 
-  // Demo functions - remove in production
-  const addDemoOrder = () => {
-    const newOrder: Order = {
-      id: Date.now().toString(),
-      orderNumber: `ORD-${Date.now()}`,
-      customerId: "cust123",
-      customerName: "John Doe",
-      customerPhone: "08012345678",
-      customerAddress: "123 Main Street",
-      items: [
-        {
-          productId: "prod1",
-          name: "12kg Gas",
-          quantity: 1,
-          unitPrice: 8000
-        }
-      ],
-      totalAmount: 8000,
-      status: "pending",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      price: "₦8,000",
-      distance: "1.3km",
-      time: "Just now",
-      weight: "12kg",
-    };
-    setOrders([...orders, newOrder]);
+  // Load orders from API - fetch each status separately
+  const loadOrders = useCallback(async () => {
+    try {
+      setLoading(true);
+      
+      // Fetch orders for each status in parallel
+      const [pendingOrders, confirmedOrders, inTransitOrders, deliveredOrders] = await Promise.all([
+        ordersService.getOrdersByStatus('pending'),
+        ordersService.getOrdersByStatus('confirmed'),
+        ordersService.getOrdersByStatus('in_transit'),
+        ordersService.getOrdersByStatus('delivered'),
+      ]);
+      
+      // Combine all orders
+      const allOrders = [...pendingOrders, ...confirmedOrders, ...inTransitOrders, ...deliveredOrders];
+      console.log('📦 Orders loaded:', allOrders.length);
+      console.log('  - Pending:', pendingOrders.length);
+      console.log('  - Confirmed:', confirmedOrders.length);
+      console.log('  - In Transit:', inTransitOrders.length);
+      console.log('  - Delivered:', deliveredOrders.length);
+      
+      setOrders(allOrders);
+    } catch (error) {
+      console.error('Failed to load orders:', error);
+      Alert.alert('Error', 'Failed to load orders. Pull down to refresh.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  // Initial load
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
+
+  // Pull to refresh
+  const onRefresh = () => {
+    setRefreshing(true);
+    loadOrders();
   };
 
-  const clearOrders = () => {
-    setOrders([]);
+  // Accept order (New → Accepted)
+  const handleAcceptOrder = async (orderId: string) => {
+    try {
+      await ordersService.acceptOrder(orderId);
+      Alert.alert('Success', 'Order accepted successfully');
+      loadOrders(); // Refresh the list
+    } catch (error) {
+      Alert.alert('Error', 'Failed to accept order');
+    }
   };
 
+  // Complete order (Delivering → Completed)
+  const handleCompleteOrder = async (orderId: string) => {
+    try {
+      await ordersService.completeOrder(orderId);
+      Alert.alert('Success', 'Order marked as completed');
+      loadOrders(); // Refresh the list
+    } catch (error) {
+      Alert.alert('Error', 'Failed to complete order');
+    }
+  };
+
+  // Filter orders based on active tab
   const getOrdersForTab = () => {
     switch(activeTab) {
       case "New":
@@ -73,12 +111,31 @@ const OrdersScreen = () => {
   };
 
   const filteredOrders = getOrdersForTab();
+  const completedOrdersCount = orders.filter(o => o.status === "delivered").length;
+  
+  // Calculate today's earnings
+  const todaysEarnings = orders
+    .filter(o => {
+      if (o.status !== "delivered") return false;
+      const today = new Date().toDateString();
+      const orderDate = new Date(o.createdAt).toDateString();
+      return orderDate === today;
+    })
+    .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+
+  // Determine if we should show accept button for this order (only for New orders)
+  const shouldShowAccept = (order: Order) => {
+    return order.status === "pending";
+  };
+
+  // Determine if we should show complete button for this order (only for Delivering orders)
+  const shouldShowComplete = (order: Order) => {
+    return order.status === "in_transit";
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Header Section */}
       <View style={styles.headerSection}>
-        {/* Header */}
         <View style={styles.header}>
           <View>
             <Text style={styles.title}>Orders</Text>
@@ -102,27 +159,25 @@ const OrdersScreen = () => {
           </TouchableOpacity>
         </View>
 
-        {/* Availability */}
         <View style={styles.availability}>
           <Text style={styles.availabilityText}>Vendor Availability</Text>
           <Switch
             value={available}
             onValueChange={setAvailable}
-            trackColor={{ false: colors.gray300, true: colors.success }}
-            thumbColor={colors.white}
+            trackColor={{ false: '#d1d5db', true: '#22c55e' }}
+            thumbColor="#ffffff"
           />
         </View>
 
-        {/* Stats */}
         <View style={styles.stats}>
           <View style={styles.statCard}>
             <Text style={styles.statLabel}>Orders completed</Text>
-            <Text style={styles.statValue}>50</Text>
+            <Text style={styles.statValue}>{completedOrdersCount}</Text>
           </View>
 
           <View style={styles.statCard}>
             <View style={styles.earningsRow}>
-              <Text style={styles.statLabel}>Today’s Earnings</Text>
+              <Text style={styles.statLabel}>Today's Earnings</Text>
               <TouchableOpacity onPress={() => setShowEarnings(!showEarnings)}>
                 <Ionicons
                   name={showEarnings ? "eye-off-outline" : "eye-outline"}
@@ -132,47 +187,42 @@ const OrdersScreen = () => {
               </TouchableOpacity>
             </View>
             <Text style={styles.statValue}>
-              {showEarnings ? "₦ 500,000" : "******"}
+              {showEarnings ? `₦ ${todaysEarnings.toLocaleString()}` : "******"}
             </Text>
           </View>
-        </View>
-
-        {/* Debug buttons */}
-        <View style={styles.debugButtons}>
-          <TouchableOpacity
-            onPress={addDemoOrder}
-            style={styles.debugAdd}
-          >
-            <Text style={styles.debugAddText}>➕ Add Demo Order</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={clearOrders}
-            style={styles.debugClear}
-          >
-            <Text style={styles.debugClearText}>🗑️ Clear Orders</Text>
-          </TouchableOpacity>
         </View>
       </View>
 
       <View style={styles.graySection}>
-        {/* Tabs Component */}
         <OrderTabs 
           active={activeTab} 
           onChange={setActiveTab} 
           newCount={orders.filter(o => o.status === "pending").length}
         />
 
-        {/* Content - Empty state or orders */}
         <ScrollView 
           style={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContentContainer}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          }
         >
-          {filteredOrders.length === 0 ? (
+          {loading ? (
+            <View style={styles.centerContainer}>
+              <ActivityIndicator size="large" color={colors.primary} />
+              <Text style={{ marginTop: 10 }}>Loading orders...</Text>
+            </View>
+          ) : filteredOrders.length === 0 ? (
             <EmptyState tabName={activeTab} />
           ) : (
             filteredOrders.map((order) => (
-              <OrderCard key={order.id} order={order} />
+              <OrderCard 
+                key={order.id} 
+                order={order}
+                onAccept={shouldShowAccept(order) ? handleAcceptOrder : undefined}
+                onComplete={shouldShowComplete(order) ? handleCompleteOrder : undefined}
+              />
             ))
           )}
         </ScrollView>
@@ -184,7 +234,7 @@ const OrdersScreen = () => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.muted, 
+    backgroundColor: colors.muted,
   },
   headerSection: {
     backgroundColor: colors.white,
@@ -292,36 +342,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  debugButtons: {
-    flexDirection: 'row',
-    gap: 16,
-    marginHorizontal: 20,
-    marginBottom: 16,
-  },
-  debugAdd: {
-    backgroundColor: colors.success,
-    padding: 12,
-    borderRadius: 8,
-    flex: 1,
-    alignItems: 'center',
-  },
-  debugAddText: {
-    color: colors.white,
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  debugClear: {
-    backgroundColor: colors.red,
-    padding: 12,
-    borderRadius: 8,
-    flex: 1,
-    alignItems: 'center',
-  },
-  debugClearText: {
-    color: colors.white,
-    fontWeight: '600',
-    fontSize: 14,
-  },
   graySection: {
     flex: 1,
     backgroundColor: colors.muted,
@@ -334,7 +354,12 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 30,
   },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingTop: 50,
+  },
 });
 
 export default OrdersScreen;
-

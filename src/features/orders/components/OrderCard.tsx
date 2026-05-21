@@ -1,14 +1,16 @@
+import { FontAwesome5, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Order } from '../types/order.types';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors } from '../../../theme/colors';
+import { Order } from '../types/order.types';
 
 interface OrderCardProps {
   order: Order;
+  onAccept?: (orderId: string) => void;
+  onComplete?: (orderId: string) => void;
 }
 
-const OrderCard = ({ order }: OrderCardProps) => {
+const OrderCard = ({ order, onAccept, onComplete }: OrderCardProps) => {
   const formatAmount = (amount?: number) => {
     if (amount) return `₦${amount.toLocaleString()}`;
     if ('price' in order) return order.price;
@@ -31,13 +33,19 @@ const OrderCard = ({ order }: OrderCardProps) => {
   const getWeight = () => {
     if ('weight' in order) return order.weight;
     if (order.items && order.items.length > 0) {
-      return `${order.items[0].quantity * 12}kg`; 
+      return `${order.items[0].quantity * 12}kg`;
     }
     return '12kg';
   };
 
+  const isNew = order.status === 'pending';
+  const isDelivering = order.status === 'in_transit';
+  const isAccepted = order.status === 'confirmed' || order.status === 'assigned';
+  const isCompleted = order.status === 'delivered';
+
   return (
     <View style={styles.card}>
+      {/* Amount and View Details */}
       <View style={styles.row}>
         <Text style={styles.amount}>{formatAmount(order.totalAmount)}</Text>
         <TouchableOpacity style={styles.details}>
@@ -46,6 +54,7 @@ const OrderCard = ({ order }: OrderCardProps) => {
         </TouchableOpacity>
       </View>
 
+      {/* Meta: distance, time, weight */}
       <View style={styles.meta}>
         <View style={styles.metaItem}>
           <MaterialCommunityIcons name="motorbike" size={16} color={colors.blue} />
@@ -62,6 +71,52 @@ const OrderCard = ({ order }: OrderCardProps) => {
           <Text style={styles.metaText}>{getWeight()}</Text>
         </View>
       </View>
+
+      {/* Accept Button for New Orders */}
+      {isNew && onAccept && (
+        <TouchableOpacity 
+          style={styles.acceptButton} 
+          onPress={() => onAccept(order.id)}
+        >
+          <Text style={styles.acceptButtonText}>Accept Order</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* Delivering Card Specific Content */}
+      {isDelivering && (
+        <>
+          <View style={styles.divider} />
+          
+          {/* Phone and User row */}
+          <View style={styles.contactRow}>
+            <View style={styles.contactItem}>
+              <FontAwesome5 name="phone-alt" size={14} color={colors.blue} />
+              <Text style={styles.contactText}>{order.customerPhone || '08012345678'}</Text>
+            </View>
+            <Text style={styles.dot}>•</Text>
+            <View style={styles.contactItem}>
+              <FontAwesome5 name="user" size={14} color={colors.blue} />
+              <Text style={styles.contactText}>{order.customerName || 'Bolaji'}</Text>
+            </View>
+          </View>
+
+          {/* Location row */}
+          <View style={styles.locationRow}>
+            <Ionicons name="location-outline" size={14} color={colors.blue} />
+            <Text style={styles.locationText}>{order.customerAddress || 'Tanke, Tipper garage, Ilorin.'}</Text>
+          </View>
+
+          {/* Mark as completed button */}
+          {onComplete && (
+            <TouchableOpacity 
+              style={styles.completeButton} 
+              onPress={() => onComplete(order.id)}
+            >
+              <Text style={styles.completeButtonText}>Mark as completed</Text>
+            </TouchableOpacity>
+          )}
+        </>
+      )}
     </View>
   );
 };
@@ -109,6 +164,66 @@ const styles = StyleSheet.create({
     color: colors.textGray,
     fontSize: 14,
     fontWeight: '500',
+  },
+  acceptButton: {
+    backgroundColor: colors.success,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  acceptButtonText: {
+    color: colors.white,
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: 16,
+  },
+  contactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  contactItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  contactText: {
+    fontSize: 14,
+    color: colors.textDark,
+    fontWeight: '500',
+  },
+  dot: {
+    fontSize: 14,
+    color: colors.textGray,
+    marginHorizontal: 8,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 16,
+  },
+  locationText: {
+    fontSize: 14,
+    color: colors.textGray,
+    flex: 1,
+  },
+  completeButton: {
+    backgroundColor: colors.success,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  completeButtonText: {
+    color: colors.white,
+    fontWeight: '600',
+    fontSize: 16,
   },
 });
 
