@@ -17,7 +17,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from "../../../theme/colors";
-import { vendorService } from "../services/vendorService";
+import { vendorService, BusinessHour } from "../services/vendorService";
 import { Card } from "../../../components/common/Card";
 import { SectionHeader } from "../../../components/common/SectionHeader";
 import { InfoRow } from "../../../components/common/InfoRow";
@@ -40,7 +40,7 @@ export default function VendorScreen() {
   const [maxOrder, setMaxOrder] = useState("");
   const [methanePrice, setMethanePrice] = useState("");
 
-  const [businessHours, setBusinessHours] = useState([
+  const [businessHours, setBusinessHours] = useState<BusinessHour[]>([
     { day: "Sunday", open: true, start: "9:00 AM", end: "6:00 PM" },
     { day: "Monday", open: true, start: "9:00 AM", end: "6:00 PM" },
     { day: "Tuesday", open: true, start: "9:00 AM", end: "6:00 PM" },
@@ -70,6 +70,18 @@ export default function VendorScreen() {
     }
   };
 
+  // Load business hours from API
+  const loadBusinessHours = useCallback(async () => {
+    try {
+      const hours = await vendorService.getBusinessHours();
+      if (hours && hours.length > 0) {
+        setBusinessHours(hours);
+      }
+    } catch (error) {
+      console.log('No business hours found, using defaults');
+    }
+  }, []);
+
   const loadVendorData = useCallback(async () => {
     try {
       const vendorData = await vendorService.getVendor();
@@ -80,13 +92,15 @@ export default function VendorScreen() {
       const methane = vendorData.gasOffer?.find((g: any) => g.gasType === 'METHANE');
       if (lpg) setLpgPrice(lpg.pricePerKg.toString());
       if (methane) setMethanePrice(methane.pricePerKg.toString());
+      
+      await loadBusinessHours();
     } catch (error) {
       console.error('Failed to load vendor:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [loadBusinessHours]);
 
   useEffect(() => {
     loadVendorData();
@@ -147,14 +161,18 @@ export default function VendorScreen() {
 
   const updateBusinessTime = (index: number, field: string, value: string) => {
     const updated = [...businessHours];
-    updated[index][field as keyof typeof updated[0]] = value as any;
+    updated[index] = { ...updated[index], [field]: value };
     setBusinessHours(updated);
   };
 
-  const saveBusinessHours = () => {
-    console.log('Saved hours:', businessHours);
-    setBusinessHoursModal(false);
-    Alert.alert('Success', 'Business hours updated');
+  const saveBusinessHours = async () => {
+    try {
+      await vendorService.updateBusinessHours(businessHours);
+      Alert.alert('Success', 'Business hours updated');
+      setBusinessHoursModal(false);
+    } catch (error) {
+      Alert.alert('Error', 'Failed to update business hours');
+    }
   };
 
   if (loading) {
@@ -175,7 +193,6 @@ export default function VendorScreen() {
       >
         <Text style={styles.title}>My Vendor</Text>
 
-        {/* Vendor Info Card */}
         <Card onPress={() => {
           setEditName(vendor?.vendorName || '');
           setEditAddress(vendor?.vendorAddress || {});
@@ -197,7 +214,6 @@ export default function VendorScreen() {
           </View>
         </Card>
 
-        {/* Availability Card */}
         <Card>
           <View style={styles.rowBetween}>
             <Text style={styles.sectionTitle}>Vendor Availability</Text>
@@ -213,7 +229,6 @@ export default function VendorScreen() {
           </Text>
         </Card>
 
-        {/* Gas Pricing Card */}
         <Card onPress={() => setEditGasModal(true)}>
           <SectionHeader title="Gas Pricing & Amount" showChevron />
           
@@ -222,7 +237,6 @@ export default function VendorScreen() {
           <InfoRow label="METHANE price (per kg)" value={`₦${methanePrice || '1,500'}`} />
         </Card>
 
-        {/* Business Hours Card */}
         <Card onPress={() => setBusinessHoursModal(true)}>
           <SectionHeader title="Business hours" showChevron />
 
@@ -234,7 +248,6 @@ export default function VendorScreen() {
           ))}
         </Card>
 
-        {/* Logout Button */}
         <TouchableOpacity style={styles.logoutBtn} activeOpacity={0.7}>
           <View style={styles.logoutRow}>
             <Text style={styles.logoutText}>Log Out</Text>

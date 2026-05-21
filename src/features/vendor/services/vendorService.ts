@@ -33,6 +33,14 @@ const apiRequest = async <T>(
   return data.vendor || data.data || data;
 };
 
+// Business hours type
+export interface BusinessHour {
+  day: string;
+  open: boolean;
+  start: string;
+  end: string;
+}
+
 export const vendorService = {
   // Get single vendor profile
   getVendor: async (): Promise<Vendor> => {
@@ -66,5 +74,36 @@ export const vendorService = {
   // Get today's stats
   getTodayStats: async (): Promise<any> => {
     return apiRequest<any>('/api/vendor/today');
+  },
+
+  // Get business hours (schedule)
+  getBusinessHours: async (): Promise<BusinessHour[]> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/vendor-schedule`, {
+        headers: {
+          'Content-Type': 'application/json',
+          ...(getToken() && { 'Authorization': `Bearer ${getToken()}` }),
+        },
+      });
+      
+      if (!response.ok) {
+        throw new Error(`Failed to fetch business hours: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      // Handle different response formats
+      return data.schedule || data.data || data;
+    } catch (error) {
+      console.error('Error fetching business hours:', error);
+      return [];
+    }
+  },
+
+  // Update business hours (schedule)
+  updateBusinessHours: async (schedule: BusinessHour[]): Promise<any> => {
+    return apiRequest<any>('/api/v1/vendor-schedule', {
+      method: 'PUT',
+      body: { schedule },
+    });
   },
 };
