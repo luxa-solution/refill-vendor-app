@@ -13,11 +13,15 @@ import {
     View,
 } from "react-native";
 
+import { ApiError } from "@/core/api";
+import { passwordResetService } from "@/features/auth/services";
 import { Button } from "@/shared/components";
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const handlePhoneChange = (value: string) => {
     const digitsOnly = value.replace(/\D/g, "").slice(0, 11);
@@ -29,10 +33,33 @@ export default function ForgotPasswordScreen() {
   const handleSendCode = () => {
     if (!isFormValid) return;
 
-    router.push({
-      pathname: "/(auth)/reset-otp",
-      params: { phone: phoneNumber },
-    });
+    setErrorMessage("");
+    setIsSubmitting(true);
+
+    passwordResetService
+      .requestResetCode({
+        phone: phoneNumber,
+      })
+      .then((response) => {
+        router.push({
+          pathname: "/(auth)/reset-otp",
+          params: {
+            phone: phoneNumber,
+            challengeToken: response.challengeToken || "",
+          },
+        });
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError) {
+          setErrorMessage(error.message);
+          return;
+        }
+
+        setErrorMessage("Unable to send reset code. Please try again.");
+      })
+      .finally(() => {
+        setIsSubmitting(false);
+      });
   };
 
   return (
@@ -73,11 +100,16 @@ export default function ForgotPasswordScreen() {
           </View>
 
           <View style={styles.footerWrap}>
+            {!!errorMessage && (
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            )}
+
             <Button
               title="Send Reset Code"
               variant="filled"
               onPress={handleSendCode}
-              disabled={!isFormValid}
+              disabled={!isFormValid || isSubmitting}
+              loading={isSubmitting}
               fullWidth
             />
           </View>
@@ -154,5 +186,12 @@ const styles = StyleSheet.create({
   footerWrap: {
     marginTop: 220,
     gap: 12,
+  },
+  errorText: {
+    color: "#DC2626",
+    textAlign: "center",
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: -6,
   },
 });

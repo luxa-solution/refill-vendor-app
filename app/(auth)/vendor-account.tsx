@@ -4,19 +4,22 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
+import { ApiError } from "@/core/api";
+import { vendorAccountService } from "@/features/auth/services";
 import { useAuthStore } from "@/features/auth/store";
+import { CreateVendorProfileRequest } from "@/features/auth/types/vendor-account.types";
 import { Button } from "@/shared/components";
 
 type SetupStep = 1 | 2;
@@ -52,6 +55,8 @@ export default function VendorAccountScreen() {
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
   const [isDefaultAddress, setIsDefaultAddress] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const [gasOffers, setGasOffers] = useState<GasOfferForm[]>([
     { id: buildId(), gasType: "LPG", pricePerKg: "" },
@@ -96,13 +101,16 @@ export default function VendorAccountScreen() {
   const appendPickedImage = (asset: ImagePicker.ImagePickerAsset) => {
     if (!asset.uri) return;
 
+    const fileName = asset.fileName ?? `vendor-image-${Date.now()}.jpg`;
+    const mimeType = "image/jpeg";
+
     setVendorImages((prev) => [
       ...prev,
       {
         id: buildId(),
         uri: asset.uri,
-        fileName: asset.fileName ?? `vendor-image-${Date.now()}.jpg`,
-        mimeType: asset.mimeType ?? "image/jpeg",
+        fileName,
+        mimeType,
       },
     ]);
   };
@@ -167,7 +175,7 @@ export default function VendorAccountScreen() {
     hasValidGasOffers &&
     hasAtLeastOneImage;
 
-  const payload = useMemo(
+  const payload = useMemo<CreateVendorProfileRequest>(
     () => ({
       vendor: {
         vendorName: vendorName.trim(),
@@ -218,9 +226,26 @@ export default function VendorAccountScreen() {
   const handleRegisterVendor = () => {
     if (!isBasicDetailsValid || !isProfileDetailsValid) return;
 
-    console.log("vendor-profile-payload", JSON.stringify(payload, null, 2));
-    setVendorProfileComplete(true);
-    router.replace("/(tabs)/orders");
+    setErrorMessage("");
+    setIsSubmitting(true);
+
+    vendorAccountService
+      .createVendorProfile(payload)
+      .then(() => {
+        setVendorProfileComplete(true);
+        router.replace("/(tabs)/orders");
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError) {
+          setErrorMessage(error.message);
+          return;
+        }
+
+        setErrorMessage("Unable to register vendor. Please try again.");
+      })
+      .finally(() => {
+        setIsSubmitting(false);
+      });
   };
 
   const progressWidth = step === 1 ? "50%" : "100%";
@@ -479,11 +504,16 @@ export default function VendorAccountScreen() {
           )}
 
           <View style={styles.footerWrap}>
+            {!!errorMessage && (
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            )}
+
             {step === 2 ? (
               <Button
                 title="Back"
                 variant="outline"
                 onPress={() => setStep(1)}
+                disabled={isSubmitting}
                 fullWidth
               />
             ) : null}
@@ -493,8 +523,11 @@ export default function VendorAccountScreen() {
               variant="filled"
               onPress={step === 1 ? handleNext : handleRegisterVendor}
               disabled={
-                step === 1 ? !isBasicDetailsValid : !isProfileDetailsValid
+                step === 1
+                  ? !isBasicDetailsValid || isSubmitting
+                  : !isProfileDetailsValid || isSubmitting
               }
+              loading={step === 2 ? isSubmitting : false}
               fullWidth
             />
           </View>
@@ -772,5 +805,12 @@ const styles = StyleSheet.create({
     marginTop: 34,
     gap: 12,
     paddingBottom: 12,
+  },
+  errorText: {
+    color: "#DC2626",
+    textAlign: "center",
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: -4,
   },
 });

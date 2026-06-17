@@ -1,5 +1,5 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
     KeyboardAvoidingView,
@@ -13,14 +13,23 @@ import {
     View,
 } from "react-native";
 
+import { ApiError } from "@/core/api";
+import { passwordResetService } from "@/features/auth/services";
 import { Button } from "@/shared/components";
 
 export default function NewPasswordScreen() {
   const router = useRouter();
+  const { phone, resetToken, otp } = useLocalSearchParams<{
+    phone?: string;
+    resetToken?: string;
+    otp?: string;
+  }>();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const isFormValid =
     password.length >= 8 &&
@@ -29,7 +38,39 @@ export default function NewPasswordScreen() {
 
   const handleUpdatePassword = () => {
     if (!isFormValid) return;
-    router.replace("/(auth)/password-reset-success");
+
+    if (!phone || typeof phone !== "string") {
+      setErrorMessage("Missing phone context. Please restart reset flow.");
+      return;
+    }
+
+    setErrorMessage("");
+    setIsSubmitting(true);
+
+    passwordResetService
+      .resetPassword({
+        phone,
+        newPassword: password,
+        resetToken:
+          typeof resetToken === "string" && resetToken.length > 0
+            ? resetToken
+            : undefined,
+        otp: typeof otp === "string" && otp.length > 0 ? otp : undefined,
+      })
+      .then(() => {
+        router.replace("/(auth)/password-reset-success");
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError) {
+          setErrorMessage(error.message);
+          return;
+        }
+
+        setErrorMessage("Unable to reset password. Please try again.");
+      })
+      .finally(() => {
+        setIsSubmitting(false);
+      });
   };
 
   return (
@@ -100,6 +141,10 @@ export default function NewPasswordScreen() {
             {confirmPassword.length > 0 && password !== confirmPassword ? (
               <Text style={styles.errorText}>Passwords do not match.</Text>
             ) : null}
+
+            {!!errorMessage && (
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            )}
           </View>
 
           <View style={styles.footerWrap}>
@@ -107,7 +152,8 @@ export default function NewPasswordScreen() {
               title="Update Password"
               variant="filled"
               onPress={handleUpdatePassword}
-              disabled={!isFormValid}
+              disabled={!isFormValid || isSubmitting}
+              loading={isSubmitting}
               fullWidth
             />
           </View>

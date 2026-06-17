@@ -13,6 +13,8 @@ import {
     View,
 } from "react-native";
 
+import { ApiError } from "@/core/api";
+import { authService } from "@/features/auth/services";
 import { useAuthStore } from "@/features/auth/store";
 import { Button } from "@/shared/components";
 
@@ -29,6 +31,8 @@ export default function LoginScreen() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const handlePhoneChange = (value: string) => {
     const digitsOnly = value.replace(/\D/g, "").slice(0, 11);
@@ -39,10 +43,32 @@ export default function LoginScreen() {
 
   const handleLogin = () => {
     if (!isFormValid) return;
-    setAuthenticated(true);
-    router.replace(
-      vendorProfileComplete ? "/(tabs)/orders" : "/(auth)/vendor-account",
-    );
+
+    setErrorMessage("");
+    setIsSubmitting(true);
+
+    authService
+      .login({
+        phone: phoneNumber.trim(),
+        password,
+      })
+      .then(() => {
+        setAuthenticated(true);
+        router.replace(
+          vendorProfileComplete ? "/(tabs)/orders" : "/(auth)/vendor-account",
+        );
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError) {
+          setErrorMessage(error.message);
+          return;
+        }
+
+        setErrorMessage("Unable to login. Please try again.");
+      })
+      .finally(() => {
+        setIsSubmitting(false);
+      });
   };
 
   return (
@@ -125,11 +151,16 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.footerWrap}>
+            {!!errorMessage && (
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            )}
+
             <Button
               title="Login"
               variant="filled"
               onPress={handleLogin}
-              disabled={!isFormValid}
+              disabled={!isFormValid || isSubmitting}
+              loading={isSubmitting}
               fullWidth
             />
 
@@ -275,5 +306,12 @@ const styles = StyleSheet.create({
     color: "#0F1E5A",
     fontSize: 16,
     fontWeight: "700",
+  },
+  errorText: {
+    color: "#DC2626",
+    textAlign: "center",
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: -10,
   },
 });

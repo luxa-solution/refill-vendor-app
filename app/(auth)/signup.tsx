@@ -13,6 +13,8 @@ import {
     View,
 } from "react-native";
 
+import { ApiError } from "@/core/api";
+import { authService } from "@/features/auth/services";
 import { Button } from "@/shared/components";
 
 export default function SignupScreen() {
@@ -24,6 +26,8 @@ export default function SignupScreen() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const handlePhoneChange = (value: string) => {
     const digitsOnly = value.replace(/\D/g, "").slice(0, 11);
@@ -41,10 +45,33 @@ export default function SignupScreen() {
   const handleNext = () => {
     if (!isFormValid) return;
 
-    router.replace({
-      pathname: "/(auth)/otp",
-      params: { phone: phoneNumber.trim() },
-    });
+    setErrorMessage("");
+    setIsSubmitting(true);
+
+    authService
+      .signup({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        phone: phoneNumber.trim(),
+        password,
+      })
+      .then(() => {
+        router.replace({
+          pathname: "/(auth)/otp",
+          params: { phone: phoneNumber.trim() },
+        });
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError) {
+          setErrorMessage(error.message);
+          return;
+        }
+
+        setErrorMessage("Unable to create account. Please try again.");
+      })
+      .finally(() => {
+        setIsSubmitting(false);
+      });
   };
 
   return (
@@ -147,11 +174,16 @@ export default function SignupScreen() {
           </View>
 
           <View style={styles.footerWrap}>
+            {!!errorMessage && (
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            )}
+
             <Button
               title="Next"
               variant="filled"
               onPress={handleNext}
-              disabled={!isFormValid}
+              disabled={!isFormValid || isSubmitting}
+              loading={isSubmitting}
               fullWidth
             />
 
@@ -270,5 +302,12 @@ const styles = StyleSheet.create({
     color: "#1E3A8A",
     fontSize: 16,
     fontWeight: "700",
+  },
+  errorText: {
+    color: "#DC2626",
+    textAlign: "center",
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: -8,
   },
 });

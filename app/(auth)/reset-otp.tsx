@@ -10,18 +10,49 @@ import {
     View,
 } from "react-native";
 
+import { ApiError } from "@/core/api";
+import { authService, passwordResetService } from "@/features/auth/services";
 import { Button } from "@/shared/components";
 
 const OTP_DIGITS = 4;
 const OTP_TIMEOUT_SECONDS = 4 * 60 + 40;
-const MOCK_VALID_OTP = "1234";
 
 export default function ResetOtpScreen() {
   const router = useRouter();
-  const { phone } = useLocalSearchParams<{ phone?: string }>();
+  const { phone, challengeToken } = useLocalSearchParams<{
+    phone?: string | string[];
+    challengeToken?: string | string[];
+  }>();
   const [code, setCode] = useState(["", "", "", ""]);
   const [remainingSeconds, setRemainingSeconds] = useState(OTP_TIMEOUT_SECONDS);
   const [errorMessage, setErrorMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+
+  const normalizedPhone = useMemo(() => {
+    const rawPhone = Array.isArray(phone) ? phone[0] : phone;
+    if (!rawPhone || typeof rawPhone !== "string") return "";
+    return rawPhone.replace(/\D/g, "");
+  }, [phone]);
+
+  useEffect(() => {
+    if (!__DEV__ || !normalizedPhone) return;
+
+    authService.testOtp({ phone: normalizedPhone, otp: "1234" }).catch(() => {
+      // Dev-only helper; ignore failures and fall back to manual OTP entry.
+    });
+  }, [normalizedPhone]);
+
+  const normalizedChallengeToken = useMemo(() => {
+    const rawChallengeToken = Array.isArray(challengeToken)
+      ? challengeToken[0]
+      : challengeToken;
+    return typeof rawChallengeToken === "string" ? rawChallengeToken : "";
+  }, [challengeToken]);
+
+  const [serverChallengeToken, setServerChallengeToken] = useState(
+    normalizedChallengeToken,
+  );
 
   const refs = useRef<Array<TextInput | null>>([]);
 
@@ -40,10 +71,10 @@ export default function ResetOtpScreen() {
   }, [remainingSeconds]);
 
   const maskedPhone = useMemo(() => {
-    if (!phone || typeof phone !== "string") return "";
-    const visible = phone.slice(-4);
-    return ` to ${"*".repeat(Math.max(0, phone.length - 4))}${visible}`;
-  }, [phone]);
+    if (!normalizedPhone) return "";
+    const visible = normalizedPhone.slice(-4);
+    return ` to ${"*".repeat(Math.max(0, normalizedPhone.length - 4))}${visible}`;
+  }, [normalizedPhone]);
 
   const updateDigit = (value: string, index: number) => {
     const digit = value.replace(/\D/g, "").slice(-1);
@@ -66,10 +97,36 @@ export default function ResetOtpScreen() {
   };
 
   const handleResendCode = () => {
-    setCode(["", "", "", ""]);
-    setRemainingSeconds(OTP_TIMEOUT_SECONDS);
+    if (!normalizedPhone) {
+      setErrorMessage("Invalid phone number. Please restart password reset.");
+      return;
+    }
+
     setErrorMessage("");
-    refs.current[0]?.focus();
+    setIsResending(true);
+
+    passwordResetService
+      .requestResetCode({ phone: normalizedPhone })
+      .then((response) => {
+        if (response.challengeToken) {
+          setServerChallengeToken(response.challengeToken);
+        }
+
+        setCode(["", "", "", ""]);
+        setRemainingSeconds(OTP_TIMEOUT_SECONDS);
+        refs.current[0]?.focus();
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError) {
+          setErrorMessage(error.message);
+          return;
+        }
+
+        setErrorMessage("Unable to resend code. Please try again.");
+      })
+      .finally(() => {
+        setIsResending(false);
+      });
   };
 
   const isCodeComplete = code.every((digit) => digit.length === 1);
@@ -85,15 +142,41 @@ export default function ResetOtpScreen() {
       return;
     }
 
-    if (code.join("") !== MOCK_VALID_OTP) {
-      setErrorMessage("Invalid code. Please try again.");
+    if (!normalizedPhone) {
+      setErrorMessage("Invalid phone number. Please restart password reset.");
       return;
     }
 
-    router.replace({
-      pathname: "/(auth)/new-password",
-      params: { phone: phone && typeof phone === "string" ? phone : "" },
-    });
+    const enteredCode = code.join("");
+    setIsSubmitting(true);
+
+    passwordResetService
+      .verifyResetOtp({
+        phone: normalizedPhone,
+        otp: enteredCode,
+        challengeToken: serverChallengeToken || undefined,
+      })
+      .then((response) => {
+        router.replace({
+          pathname: "/(auth)/new-password",
+          params: {
+            phone: normalizedPhone,
+            resetToken: response.resetToken || "",
+            otp: enteredCode,
+          },
+        });
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError) {
+          setErrorMessage(error.message);
+          return;
+        }
+
+        setErrorMessage("Unable to verify code. Please try again.");
+      })
+      .finally(() => {
+        setIsSubmitting(false);
+      });
   };
 
   return (
@@ -152,13 +235,14 @@ export default function ResetOtpScreen() {
             title="Verify Code"
             variant="filled"
             onPress={handleVerifyCode}
-            disabled={!isCodeComplete}
+            disabled={!isCodeComplete || isSubmitting}
+            loading={isSubmitting}
             fullWidth
           />
 
           <View style={styles.resendRow}>
             <Text style={styles.resendText}>Yet to receive code?</Text>
-            <Pressable onPress={handleResendCode}>
+            <Pressable onPress={handleResendCode} disabled={isResending}>
               <Text style={styles.resendLink}>Resend code</Text>
             </Pressable>
           </View>
