@@ -4,10 +4,8 @@
     "strict": true,
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
-    "typeRoots": [
-      "./types",
-      "./node_modules/@types"
-    ],
+    "ignoreDeprecations": "6.0",
+    "typeRoots": ["./types", "./node_modules/@types"],
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
@@ -19,6 +17,6 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
-    "eslint.config.ts",
+    "eslint.config.ts"
   ]
 }

@@ -2,28 +2,30 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-    Pressable,
-    SafeAreaView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Pressable,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
+import { ApiError } from "@/core/api";
+import { authService } from "@/features/auth/services";
 import { Button } from "@/shared/components";
 
 const OTP_DIGITS = 4;
 const OTP_TIMEOUT_SECONDS = 4 * 60 + 40;
-const MOCK_VALID_OTP = "1234";
 
 export default function OtpScreen() {
   const router = useRouter();
-  const { phone } = useLocalSearchParams<{ phone?: string }>();
+  const { phone } = useLocalSearchParams<{ phone?: string | string[] }>();
   const [code, setCode] = useState(["", "", "", ""]);
   const [remainingSeconds, setRemainingSeconds] = useState(OTP_TIMEOUT_SECONDS);
   const [errorMessage, setErrorMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const refs = useRef<Array<TextInput | null>>([]);
+  const refs = useRef<(TextInput | null)[]>([]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -33,6 +35,20 @@ export default function OtpScreen() {
     return () => clearInterval(interval);
   }, []);
 
+  const normalizedPhone = useMemo(() => {
+    const rawPhone = Array.isArray(phone) ? phone[0] : phone;
+    if (!rawPhone || typeof rawPhone !== "string") return "";
+    return rawPhone.replace(/\D/g, "");
+  }, [phone]);
+
+  useEffect(() => {
+    if (!__DEV__ || !normalizedPhone) return;
+
+    authService.testOtp({ phone: normalizedPhone, otp: "1234" }).catch(() => {
+      // Dev-only helper; ignore failures and fall back to manual OTP entry.
+    });
+  }, [normalizedPhone]);
+
   const formattedTimer = useMemo(() => {
     const mins = Math.floor(remainingSeconds / 60);
     const secs = remainingSeconds % 60;
@@ -40,10 +56,10 @@ export default function OtpScreen() {
   }, [remainingSeconds]);
 
   const maskedPhone = useMemo(() => {
-    if (!phone || typeof phone !== "string") return "";
-    const visible = phone.slice(-4);
-    return ` to ${"*".repeat(Math.max(0, phone.length - 4))}${visible}`;
-  }, [phone]);
+    if (!normalizedPhone) return "";
+    const visible = normalizedPhone.slice(-4);
+    return ` to ${"*".repeat(Math.max(0, normalizedPhone.length - 4))}${visible}`;
+  }, [normalizedPhone]);
 
   const updateDigit = (value: string, index: number) => {
     const digit = value.replace(/\D/g, "").slice(-1);
@@ -84,13 +100,43 @@ export default function OtpScreen() {
       return;
     }
 
-    const enteredCode = code.join("");
-    if (enteredCode !== MOCK_VALID_OTP) {
-      setErrorMessage("Invalid code. Please try again.");
+    if (!normalizedPhone) {
+      setErrorMessage("Invalid phone number. Please try sign up again.");
       return;
     }
 
-    router.replace("/(auth)/login");
+    const enteredCode = code.join("");
+    setIsSubmitting(true);
+
+    authService
+      .verifyOtp({
+        phone: normalizedPhone,
+        otp: enteredCode,
+      })
+      .then((response) => {
+        if (!response.verified) {
+          setErrorMessage(
+            response.message || "Invalid code. Please try again.",
+          );
+          return;
+        }
+
+        router.replace({
+          pathname: "/(auth)/login",
+          params: { phone: normalizedPhone },
+        });
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError) {
+          setErrorMessage(error.message);
+          return;
+        }
+
+        setErrorMessage("Unable to verify code. Please try again.");
+      })
+      .finally(() => {
+        setIsSubmitting(false);
+      });
   };
 
   return (
@@ -146,10 +192,11 @@ export default function OtpScreen() {
 
         <View style={styles.footerWrap}>
           <Button
-            title="Sign Up"
+            title="Continue"
             variant="filled"
             onPress={handleVerifyOtp}
-            disabled={!isCodeComplete}
+            disabled={!isCodeComplete || isSubmitting}
+            loading={isSubmitting}
             fullWidth
           />
 

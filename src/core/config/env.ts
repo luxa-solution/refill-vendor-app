@@ -1,10 +1,10 @@
 // Environment-specific configuration
 const ENV = {
   development: {
-    apiBaseUrl: 'http://localhost:3000/api',
+    apiBaseUrl: "https://refil.onrender.com/api/v1",
   },
   production: {
-    apiBaseUrl: 'https://api.refillvendor.com/api',
+    apiBaseUrl: "https://api.refillvendor.com/api",
   },
 };
 
